@@ -1,0 +1,38 @@
+name: APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            android/rust/target
+          key: rust-${{ hashFiles('android/rust/Cargo.toml', 'Cargo.toml') }}
+      # kunci debug tetap, supaya APK baru bisa menimpa yang lama
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
+      - run: rustup target add aarch64-linux-android
+      - run: cargo install cargo-ndk --version 3.5.4 --locked
+      - run: cargo ndk -t arm64-v8a --platform 26 -o ../app/src/main/jniLibs build --release
+        working-directory: android/rust
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+      - run: gradle -p android assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vnport-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

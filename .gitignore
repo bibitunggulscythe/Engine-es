@@ -1,0 +1,8 @@
+target/
+*.bin
+*.exe
+*.apk
+*.png
+android/app/src/main/jniLibs/
+android/app/build/
+android/.gradle/
