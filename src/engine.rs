@@ -208,6 +208,15 @@ impl Engine {
                 let arg = |i: i32| if i < argc { self.st.get(self.st.len().wrapping_sub(i as usize + 2)).map_or(0, V::i) } else { 0 };
                 ret = V::I(0);
                 match p {
+                    // dt(n): tandai n sebagai nilai relatif untuk cg/path
+                    40 => {
+                        let v = arg(0);
+                        ret = V::I(if v == i32::MIN { v } else { (v & 0xffff) | 0x4000_0000 });
+                    }
+                    41 => {
+                        let args: Vec<V> = (0..argc.max(0) as usize).filter_map(|i| self.st.len().checked_sub(i + 2).map(|k| self.st[k].clone())).collect();
+                        ret = V::I(self.stage.ps(&args));
+                    }
                     43 | 50 | 60 => {
                         let args: Vec<V> = (0..argc.max(0) as usize).filter_map(|i| self.st.len().checked_sub(i + 2).map(|k| self.st[k].clone())).collect();
                         match p {

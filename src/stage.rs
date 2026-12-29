@@ -3,6 +3,13 @@ use crate::{arc::{Arc, R}, scene::{self, Canvas, Row}, engine::V};
 use std::{collections::HashMap, path::PathBuf};
 
 const OMIT: i32 = i32::MIN;
+
+/// Nilai parameter layer. 0x4000nnnn (hasil dt()) = relatif terhadap nilai sekarang,
+/// selain itu nnnn = relatif terhadap titik asal `base`.
+fn resolve(v: i32, current: i32, base: i32) -> i32 {
+    let n = v as i16 as i32;
+    if (v as u32) >> 16 == 0x4000 { current + n } else { base + n }
+}
 const KIND: i32 = 100000;
 const LAYERS: usize = 17;
 const ETC: i32 = 4; // CG_ETC: file disebut langsung, tidak ada di database
@@ -74,13 +81,19 @@ impl Stage {
             if int(3) != OMIT { l.v = int(3); }
             if int(4) != OMIT { l.flt = int(4); }
             if int(5) != OMIT { l.z = int(5); }
-            if int(6) != OMIT { l.x = l.ox.wrapping_add(int(6)); }
-            if int(7) != OMIT { l.y = l.oy.wrapping_add(int(7)); }
-            if int(8) != OMIT { l.sx = int(8).max(0); }
-            if int(9) != OMIT { l.sy = int(9).max(0); }
-            if int(11) != OMIT { l.alpha = int(11).clamp(0, 100); }
+            if int(6) != OMIT { l.x = resolve(int(6), l.x, l.ox); }
+            if int(7) != OMIT { l.y = resolve(int(7), l.y, l.oy); }
+            if int(8) != OMIT { l.sx = resolve(int(8), l.sx, 0).max(0); }
+            if int(9) != OMIT { l.sy = resolve(int(9), l.sy, 0).max(0); }
+            if int(11) != OMIT { l.alpha = resolve(int(11), l.alpha, 0).clamp(0, 100); }
             self.dirty = true;
         }
+    }
+
+    /// PROC ps: kumpulkan beberapa layer jadi satu pemilih
+    pub fn ps(&mut self, args: &[V]) -> i32 {
+        let bits = args.iter().fold(0, |bits, a| bits | self.select(a, true));
+        (bits | 0x8000_0000) as i32
     }
 
     /// PROC cg_p: layer, nilai... (nilai/256 = indeks part, nilai%256 = state)
@@ -107,8 +120,7 @@ impl Stage {
                 let v = args.get(if k == 4 { 7 } else { 2 + k }).map_or(OMIT, V::i);
                 if v == OMIT { continue; }
                 let base = [ox, oy, 0, 0, 0][k];
-                let n = v as i16 as i32;
-                *field = if (v as u32) >> 16 == 0x4000 { *field + n } else { base + n };
+                *field = resolve(v, *field, base);
             }
             l.sx = l.sx.max(0);
             l.sy = l.sy.max(0);
